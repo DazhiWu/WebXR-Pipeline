@@ -1,7 +1,20 @@
 import { defineConfig } from 'vite'
-import { resolve } from 'path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+function emitStaticDirectory(output, directory) {
+  for (const entry of readdirSync(resolve(__dirname, directory), { withFileTypes: true })) {
+    const fileName = `${directory}/${entry.name}`
+    if (entry.isDirectory()) {
+      emitStaticDirectory(output, fileName)
+    } else if (entry.isFile()) {
+      output.emitFile({ type: 'asset', fileName, source: readFileSync(resolve(__dirname, fileName)) })
+    }
+  }
+}
 
 export default defineConfig({
+  base: './',
   build: {
     outDir: 'dist',
     assetsDir: 'assets'
@@ -10,6 +23,8 @@ export default defineConfig({
     {
       name: 'copy-static',
       generateBundle() {
+        // Keep both branch-root Pages publishing and dist publishing self-contained.
+        emitStaticDirectory(this, 'field')
         this.emitFile({
           type: 'asset',
           fileName: 'libs/gaussian-splats-3d.umd.cjs',

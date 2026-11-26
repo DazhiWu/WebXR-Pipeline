@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>RTK 模型 AR 首测</title>
+    <link rel="icon" href="data:,">
+    <style>
+        :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101619; color: #eef5f5; }
+        body { margin: 0; }
+        main { box-sizing: border-box; width: min(100%, 36rem); margin: auto; padding: 1rem; }
+        h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+        section { padding: 1rem; border: 1px solid #37484b; border-radius: .75rem; background: #172427; }
+        label { display: block; }
+        button, select, input, textarea { font: inherit; box-sizing: border-box; color: inherit; background: #243639; border: 1px solid #668082; border-radius: .4rem; padding: .6rem; min-height: 44px; }
+        select { width: 100%; margin: .35rem 0 .75rem; }
+        button { cursor: pointer; }
+        button:disabled { opacity: .55; cursor: default; }
+        #start { background: #00665e; }
+        .row { display: flex; gap: .5rem; flex-wrap: wrap; }
+        .offsets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .5rem 0; }
+        .offsets input { width: 100%; }
+        .hint { color: #c1d0d2; font-size: .9rem; }
+        .notice { margin: .6rem 0 0; }
+        #test-record { margin-top: .8rem; }
+        #test-note { width: 100%; margin: .35rem 0; resize: vertical; }
+        #overlay { display: none; }
+        #overlay:xr-overlay { display: block; position: fixed; inset: 0; pointer-events: none; background: transparent; }
+        #controls { position: absolute; box-sizing: border-box; inset: auto 0 0; margin: auto; max-width: 36rem;
+            padding: .8rem 1rem calc(.8rem + env(safe-area-inset-bottom)); background: #132024ed; pointer-events: auto; }
+    </style>
+    <script src="../rtk-config.js"></script>
+    <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","splat":"./vendor/gaussian-splats-3d.module.js"}}</script>
+    <script type="module" src="app.mjs"></script>
+</head>
+<body>
+    <main>
+        <h1>RTK 模型 AR 首测</h1>
+        <section>
+            <label for="model">现场模型</label>
+            <select id="model" disabled></select>
+            <details id="lever" hidden>
+                <summary>相机到 RTK 天线的偏移</summary>
+                <p class="hint">手机与天线固定在同一支架。按相机坐标填写米数，正方向为右、上、朝向操作者。</p>
+                <div class="offsets">
+                    <label>右 <input id="offset-x" type="number" step="0.01" value="0" required></label>
+                    <label>上 <input id="offset-y" type="number" step="0.01" value="0" required></label>
+                    <label>后 <input id="offset-z" type="number" step="0.01" value="0" required></label>
+                </div>
+            </details>
+            <button id="start" disabled>进入 AR</button>
+            <p class="notice" id="status" role="status">正在读取模型…</p>
+        </section>
+        <section id="test-record">
+            <label for="test-note">现场备注</label>
+            <textarea id="test-note" rows="2" maxlength="500" placeholder="例如：第二个模型能加载，但转身后消失"></textarea>
+            <button id="export-record" disabled>下载测试记录</button>
+            <p class="hint notice" id="record-status" role="status">记录保存在当前浏览器。</p>
+        </section>
+    </main>
+    <div id="overlay">
+        <section id="controls">
+            <p id="instructions" role="status"></p>
+            <div class="row">
+                <button id="preview" disabled>放到地面预览</button>
+                <button id="sample" hidden disabled>采集第 1 点</button>
+                <button id="reset" hidden disabled>重新校准</button>
+                <button id="exit">退出 AR</button>
+            </div>
+        </section>
+    </div>
+</body>
+</html>

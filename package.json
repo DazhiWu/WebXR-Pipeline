@@ -4,6 +4,7 @@
   "description": "WebAR地下管网多端兼容Demo",
   "main": "index.html",
   "scripts": {
+    "field": "vite preview --host 127.0.0.1 --port 18443 --strictPort",
     "dev:viewer": "npm --prefix demos run dev",
     "build:viewer": "npm --prefix demos run build",
     "compress:ply": "node tools/ply-compressor/compress-ply.mjs",

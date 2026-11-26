@@ -2,6 +2,44 @@
 
 一个基于 Three.js + 原生 WebXR + GPS 定位的多端兼容 WebAR 地下管网可视化系统。
 
+## H11 已配准模型首测
+
+在项目的 GitHub Pages 首页点击「已配准模型 AR」，也可直接打开部署地址下的 `/field/`。用支持 ARCore 的安卓 Chrome 选择 `video_test_rtk.ply` 或 `VID20261119111015_rtk_4000.ply`，点击「进入 AR」。对准地面，出现圆环后点击「放到地面预览」。地面预览使用配准矩阵的方向与比例，放置位置来自手机识别的地面。
+
+两份原始 PLY 位于 `field/models/`。`field/models.json` 只保存模型名称、大小、ENU 原点和 `model_to_enu` 等配准字段。Three.js 及高斯渲染器位于 `field/vendor/`，附有许可证。首测页可以随仓库根目录发布，`npm run build` 也会完整复制到 `dist/field/`。页面和配套模型独立于 Workflow、SuperSplat、PLY 服务及工作区 `data` 目录。GitHub Pages 下载者可取得 PLY 和配准数据。
+
+在电脑上检查发布产物时执行以下命令，打开 [本机首测页](http://127.0.0.1:18443/field/)。实际 AR 使用部署后的 HTTPS 地址在安卓真机验证。
+
+```sh
+npm ci
+npm run build
+npm run field
+```
+
+建议用同一块开阔地分别测试两个模型。每次记录是否成功进入 AR、出现地面圆环、放置模型，以及走动或转身后模型是否稳定。出现问题时退出 AR，在「现场备注」里写清手机型号、Chrome 版本和复现动作，再点「下载测试记录」导出 JSON。浏览器会保留最近 300 条事件，包括模型加载、AR 追踪、错误及已配置时的 RTK 取样结果。记录不自动上传，也不主动采集定位坐标。若要反馈，可把 JSON 和现场截图一起发回。
+
+### 实时固定解与校准
+
+H11-256297 使用设备网络差分。设备网络差分接收改正数，实时定位上报由接收机的回传功能或独立采集网关提供。地面预览可以独立测试。配置定位来源后，页面会显示 RTK 取样及校准按钮。
+
+网页支持现有 `rtk-config.js` 的 `endpoint` 或 `getRtkPosition()`。HTTPS 网关应允许 GitHub Pages 页面来源读取，并返回以下结构。示例为合成数据，实际 `timestampMs` 填 GNSS 采样的 UTC Unix 毫秒。设备和网关的密钥保留在服务端。
+
+```json
+{
+  "deviceId": "H11-256297",
+  "latitude": 28.0,
+  "longitude": 120.0,
+  "ellipsoidHeightM": 30.0,
+  "horizontalAccuracy": 0.03,
+  "fixQuality": 4,
+  "timestampMs": 0
+}
+```
+
+`fixQuality` 使用 NMEA GGA 质量码，`4` 为固定解，`5` 为浮点解。水平精度以米计。校准只接受 3 秒内、精度不超过 0.1 米的固定解，并与 0.5 秒内的 AR 相机姿态配对。若源数据是 GGA 海拔高，网关需加上大地水准面分离值后再填 `ellipsoidHeightM`。
+
+将天线与手机固定并填写相机到天线偏移。扫到地面后站稳采集第 1 点，移动约 5 米再站稳采集第 2 点。网页将 `model_to_enu` 应用一次，再根据两个采样点求 ENU 到 WebXR 的朝向和平移。最后在第三个独立位置采集检查点，页面显示水平和垂直偏差。检查点结果反映 RTK 与 AR 坐标对齐误差，模型与真实目标的叠合精度还要在现场核验。
+
 ## 功能特性
 
 - ✅ **多端兼容**：支持 Android/iOS 现代浏览器、微信浏览器、Chrome、Edge、Safari
@@ -250,7 +288,7 @@ WebXR 和定位 API 必须在 HTTPS 环境下运行（localhost 除外）。
 
 ### 2. 部署文件
 
-只需部署 `index.html` 到服务器即可，无需构建打包。
+部署仓库根目录下的网页和配套静态目录，或运行 `npm run build` 后部署整个 `dist/`。
 
 ### 3. 验证部署
 
