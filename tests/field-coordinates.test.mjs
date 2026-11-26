@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyMatrix, fitEnuToXr, hasGeoreference, toEnu, validateFix } from '../field/coordinates.mjs';
+import { applyMatrix, enuBetween, fitEnuToXr, hasGeoreference, toEnu, validateFix, validateSystemPosition } from '../field/coordinates.mjs';
 
 test('projects WGS84 to local east, north and up', () => {
     const origin = { latitude: 0, longitude: 0, ellipsoid_height_m: 15 };
@@ -29,4 +29,21 @@ test('accepts fresh fixed RTK with explicit ellipsoid height only', () => {
     assert.throws(() => validateFix({ ...fix, fixQuality: 5 }, 10100), /固定解/);
     assert.throws(() => validateFix({ ...fix, ellipsoidHeightM: undefined, altitude: 20 }, 10100), /椭球高/);
     assert.throws(() => validateFix({ ...fix, horizontalAccuracy: 0.3 }, 10100), /精度/);
+});
+
+test('converts two model origins to the same calibrated ENU frame', () => {
+    const calibration = { latitude: 28, longitude: 120, ellipsoid_height_m: 20 };
+    const model = { latitude: 28.004, longitude: 120.002, ellipsoid_height_m: 32 };
+    const target = { latitude: 28.0041, longitude: 120.0019, ellipsoid_height_m: 30 };
+    const converted = applyMatrix(enuBetween(model, calibration), toEnu(target, model));
+    toEnu(target, calibration).forEach((v, i) => assert.ok(Math.abs(v - converted[i]) < 1e-6));
+});
+
+test('accepts fresh accurate browser locations without treating them as confirmed RTK', () => {
+    const sample = { timestamp: 1000, coords: { latitude: 28, longitude: 120, altitude: 6, accuracy: 0.086 } };
+    const decoded = validateSystemPosition(sample, 1300, 12);
+    assert.deepEqual(decoded, { latitude: 28, longitude: 120, ellipsoid_height_m: 18 });
+    assert.throws(() => validateSystemPosition(sample, 5000), /新的系统定位/);
+    assert.throws(() => validateSystemPosition({ ...sample, coords: { ...sample.coords, altitude: null } }, 1300), /高程/);
+    assert.throws(() => validateSystemPosition({ ...sample, coords: { ...sample.coords, accuracy: 2 } }, 1300), /0.5 m/);
 });

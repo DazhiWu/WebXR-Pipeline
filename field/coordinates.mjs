@@ -19,6 +19,33 @@ export function toEnu(point, origin) {
     return [east, -Math.sin(lat) * radial + Math.cos(lat) * z, Math.cos(lat) * radial + Math.sin(lat) * z];
 }
 
+export function enuBetween(from, to) {
+    const basis = ({ latitude, longitude }) => {
+        const lat = latitude * RAD, lon = longitude * RAD;
+        return [[-Math.sin(lon), Math.cos(lon), 0],
+            [-Math.sin(lat) * Math.cos(lon), -Math.sin(lat) * Math.sin(lon), Math.cos(lat)],
+            [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]];
+    };
+    const source = basis(from);
+    const translation = toEnu(from, to);
+    return [...basis(to).map((row, i) => [...source.map(axis => row.reduce((sum, value, j) => sum + value * axis[j], 0)), translation[i]]), [0, 0, 0, 1]];
+}
+
+export function validateSystemPosition(position, now = Date.now(), heightCorrectionM = 0) {
+    const coords = position?.coords;
+    if (!Number.isSafeInteger(position?.timestamp) || Math.abs(now - position.timestamp) > 3000) {
+        throw new Error('等待新的系统定位，请确认 GboxTools 的模拟位置仍在运行');
+    }
+    if (!Number.isFinite(coords?.latitude) || Math.abs(coords.latitude) > 90 ||
+        !Number.isFinite(coords?.longitude) || Math.abs(coords.longitude) > 180 || !Number.isFinite(coords.altitude)) {
+        throw new Error('系统定位缺少经纬度或高程，无法做三维地理叠合');
+    }
+    if (!Number.isFinite(coords.accuracy) || coords.accuracy <= 0 || coords.accuracy > 0.5) {
+        throw new Error(`系统定位水平精度 ${coords.accuracy ?? '未知'} m，需不超过 0.5 m 才能校准`);
+    }
+    return { latitude: coords.latitude, longitude: coords.longitude, ellipsoid_height_m: coords.altitude + heightCorrectionM };
+}
+
 export function hasGeoreference(geo) {
     const origin = geo?.origin;
     const matrix = geo?.model_to_enu?.matrix_4x4;

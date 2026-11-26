@@ -39,7 +39,8 @@
         },
         "coordinate_system": "WGS84 assumed; ENU local meters",
         "field_validated": false
-      }
+      },
+      "sourceGaussianCount": 108685
     },
     {
       "name": "VID20261119111015_rtk_4000.ply",
@@ -80,7 +81,8 @@
         },
         "coordinate_system": "WGS84 / ENU (m)",
         "field_validated": false
-      }
+      },
+      "sourceGaussianCount": 84964
     }
   ]
 }

@@ -18,6 +18,8 @@ window.RTK_CONFIG = {
     requireFixedSolution: true,
     // 相机坐标系中从光学中心到 RTK 天线的偏移（右、上、向后，单位米）。
     cameraToAntennaM: [0, 0, 0],
+    // Chrome 的系统高程默认按椭球高使用。若现场确认发布的是海拔，再填改正值（米）。
+    systemAltitudeCorrectionM: 0,
     headers: {}
 };
 

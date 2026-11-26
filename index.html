@@ -777,13 +777,13 @@
         #model-list[hidden] { display: none; }
         #registered-picker { width: min(100%, 380px); color: #fff; margin-bottom: 12px; }
         #registered-picker select, #registered-picker textarea { display: block; width: 100%; margin: 6px 0; padding: 8px; font: inherit; }
-        #registered-picker output, #registered-position { display: block; margin: 4px 0; }
+        #registered-picker output, #registered-position, #registered-live-position { display: block; margin: 4px 0; }
         #registered-picker button, #registered-geo button { padding: 8px; font: inherit; }
         #registered-geo { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 1001;
             background: rgba(0, 0, 0, 0.75); color: #fff; padding: 6px 12px; font-size: 13px; }
         #registered-mode-status { margin-top: 5px; }
         #registered-open-status:empty, #registered-picker-status:empty { display: none; }
-        body.registered-ply-active #measure-toolbar { top: calc(114px + env(safe-area-inset-top, 0px)); }
+        body.registered-ply-active #measure-toolbar { top: calc(160px + env(safe-area-inset-top, 0px)); }
 
         .model-item {
             width: 120px;
@@ -1744,6 +1744,8 @@
             <label for="registered-model-select">配准模型</label>
             <select id="registered-model-select"></select>
             <output id="registered-origin"></output>
+            <button type="button" id="registered-check-position">检查系统定位</button>
+            <output id="registered-picker-position"></output>
             <label for="registered-note">现场备注</label>
             <textarea id="registered-note" rows="2" maxlength="500"></textarea>
             <button type="button" id="registered-export">下载测试记录</button>
@@ -1777,8 +1779,10 @@
 
     <section id="registered-geo" hidden>
         <output id="registered-position"></output>
-        <button type="button" id="registered-align" hidden>采集第 1 点</button>
-        <button type="button" id="registered-floor" hidden>恢复地面放置</button>
+        <output id="registered-live-position"></output>
+        <button type="button" id="registered-align">采集第 1 点</button>
+        <button type="button" id="registered-floor">地面预览</button>
+        <button type="button" id="registered-export-ar">下载记录</button>
         <button type="button" id="registered-exit">退出 AR</button>
         <p id="registered-mode-status" role="status"></p>
     </section>
@@ -3498,12 +3502,13 @@
                         applyModelTransform();
                     }
                     
-                    instructions.textContent = '点击模型添加测量点';
+                    const canMeasure = !isRegisteredPlyMode || loadedViewer.visible;
+                    instructions.textContent = canMeasure ? '点击模型添加测量点' : '完成地理校准后可测距，也可切换地面预览';
                     reticle.visible = false;
                     
                     initMeasureTool();
-                    document.getElementById('measure-toolbar').classList.add('show');
-                    document.getElementById('measure-instructions').style.display = 'block';
+                    document.getElementById('measure-toolbar').classList.toggle('show', canMeasure);
+                    document.getElementById('measure-instructions').style.display = canMeasure ? 'block' : 'none';
                     
                     if ('ontouchstart' in window) {
                         renderer.domElement.addEventListener('touchstart', handleMeasureClick);
@@ -4143,7 +4148,7 @@
         function handleMeasureClick(event) {
             // 支持多种模式: PLY编辑模式、AR模式（PLY和GLB）、GLB桌面模式
             if (!isPlyEditorMode && !isARActive && !(isGlbMode && isDesktopMode && glbMeasureMode)) return;
-            if (isRegisteredPlyMode && !arAnchor?.visible) return;
+            if (isRegisteredPlyMode && (!arAnchor?.visible || !dropInViewer?.visible)) return;
 
             if (event.type === 'touchstart') {
                 event.preventDefault();
@@ -5002,7 +5007,10 @@
             console.log('开始加载模型:', modelPath);
             const registered = isRegisteredPlyMode;
             const loadStarted = performance.now();
-            if (registered) registeredPly.record('ply_load_started', { model: modelPath.split('/').pop() });
+            if (registered) {
+                registeredPly.loading(modelPath);
+                registeredPly.record('ply_load_started', { model: modelPath.split('/').pop() });
+            }
 
             const loadGeneration = ++plyLoadGeneration;
             if (currentPlyLoadPromise && typeof currentPlyLoadPromise.abort === 'function') {
@@ -5830,10 +5838,15 @@
             status.textContent = '';
             try {
                 if (!registeredPlyLoading) {
-                    const moduleUrl = new URL('./field/registered-mode.mjs?v=3', location.href);
+                    const moduleUrl = new URL('./field/registered-mode.mjs?v=4', location.href);
                     registeredPlyLoading = import(/* @vite-ignore */ moduleUrl.href).then(({ createRegisteredPly }) =>
                         createRegisteredPly(THREE, {
                             clearMeasurements: () => { if (measureGroup) clearMeasurements(); },
+                            enableMeasurement: enabled => {
+                                document.getElementById('measure-toolbar').classList.toggle('show', enabled);
+                                document.getElementById('measure-instructions').style.display = enabled ? 'block' : 'none';
+                                if (enabled) instructions.textContent = '点击模型添加测量点';
+                            },
                         }));
                 }
                 registeredPly = await registeredPlyLoading;
@@ -5971,6 +5984,7 @@
             document.getElementById('registered-back').addEventListener('click', () => {
                 modelSelectOverlay.classList.add('hidden');
                 if (isARActive) return;
+                registeredPly?.stopLocation();
                 isRegisteredPlyMode = false;
                 selectedModelPath = null;
                 plySubmenuOverlay.classList.remove('hidden');
