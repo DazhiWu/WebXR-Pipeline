@@ -11,6 +11,7 @@ function extract(name) {
 let viewerPose = { emulatedPosition: false };
 let anchorPose = { transform: { matrix: [1] } };
 let poseUpdates = 0;
+const registeredTracking = [];
 const anchor = { visible: true, updateMatrixWorld() {} };
 const context = vm.createContext({
     renderer: { xr: { getReferenceSpace: () => ({}), getSession: () => ({}) }, render() {} },
@@ -20,6 +21,8 @@ const context = vm.createContext({
     trackingInterrupted: false, instructionsBeforeTrackingLoss: null,
     instructions: { textContent: 'ready' }, scene: {}, camera: {},
     displayMode: 'single', glbMixer: null,
+    isRegisteredPlyMode: true,
+    registeredPly: { track: (_pose, reliable) => registeredTracking.push(reliable) },
     setObjectPoseFromXRPose() { poseUpdates++; }
 });
 vm.runInContext(['render', 'updateNativeAnchorPose', 'updateARTrackingStatus'].map(extract).join('\n'), context);
@@ -51,4 +54,5 @@ assert.equal(poseUpdates, 2);
 viewerPose = null;
 context.render(80, frame);
 assert.equal(anchor.visible, false);
+assert.deepEqual(registeredTracking, [true, false, false, true, true, true, false]);
 console.log('AR tracking loss/recovery tests passed');

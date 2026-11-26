@@ -774,6 +774,17 @@
             justify-content: center;
         }
 
+        #model-list[hidden] { display: none; }
+        #registered-picker { width: min(100%, 380px); color: #fff; margin-bottom: 12px; }
+        #registered-picker select, #registered-picker textarea { display: block; width: 100%; margin: 6px 0; padding: 8px; font: inherit; }
+        #registered-picker output, #registered-position { display: block; margin: 4px 0; }
+        #registered-picker button, #registered-geo button { padding: 8px; font: inherit; }
+        #registered-geo { position: fixed; top: env(safe-area-inset-top, 0px); left: 0; right: 0; z-index: 1001;
+            background: rgba(0, 0, 0, 0.75); color: #fff; padding: 6px 12px; font-size: 13px; }
+        #registered-mode-status { margin-top: 5px; }
+        #registered-open-status:empty, #registered-picker-status:empty { display: none; }
+        body.registered-ply-active #measure-toolbar { top: calc(114px + env(safe-area-inset-top, 0px)); }
+
         .model-item {
             width: 120px;
             background: rgba(255, 255, 255, 0.1);
@@ -1601,10 +1612,6 @@
         <div id="module-select-subtitle">请选择要使用的功能模块</div>
         
         <div id="module-select-cards">
-            <a class="module-card" href="./field/" style="text-decoration: none; color: inherit;">
-                <div class="module-name">已配准模型 AR</div>
-                <div class="module-desc">在手机上查看两份现场 PLY</div>
-            </a>
             <div class="module-card" id="ply-module-card">
                 <div class="module-icon">📦</div>
                 <div class="module-name">PLY文件加载</div>
@@ -1643,6 +1650,13 @@
             <div class="module-name">AR模型加载</div>
             <div class="module-desc">使用手机摄像头进行AR模型展示</div>
         </div>
+
+        <button type="button" class="module-card" id="ply-registered-mode">
+            <span class="module-icon">📍</span>
+            <span class="module-name">配准PLY模型加载</span>
+            <span class="module-desc">在 AR 中查看测量和地理配准信息</span>
+        </button>
+        <p id="registered-open-status" role="status"></p>
         
         <div class="module-card" id="ply-desktop-mode">
             <div class="module-icon">🖥️</div>
@@ -1726,6 +1740,16 @@
     <!-- 模型选择界面（单模型） -->
     <div id="model-select-overlay" class="hidden">
         <div id="model-select-title">选择模型</div>
+        <section id="registered-picker" hidden>
+            <label for="registered-model-select">配准模型</label>
+            <select id="registered-model-select"></select>
+            <output id="registered-origin"></output>
+            <label for="registered-note">现场备注</label>
+            <textarea id="registered-note" rows="2" maxlength="500"></textarea>
+            <button type="button" id="registered-export">下载测试记录</button>
+            <button type="button" id="registered-back">返回</button>
+            <p id="registered-picker-status" role="status"></p>
+        </section>
         <div id="model-list">
             <div class="model-item" data-model="models/test_model.mobile.compressed.ply">
                 <div class="model-icon">📱</div>
@@ -1750,6 +1774,14 @@
         </div>
         <button id="model-select-btn">加载模型</button>
     </div>
+
+    <section id="registered-geo" hidden>
+        <output id="registered-position"></output>
+        <button type="button" id="registered-align" hidden>采集第 1 点</button>
+        <button type="button" id="registered-floor" hidden>恢复地面放置</button>
+        <button type="button" id="registered-exit">退出 AR</button>
+        <p id="registered-mode-status" role="status"></p>
+    </section>
 
     <!-- 双模型选择界面（卷帘对比） -->
     <div id="dual-model-select-overlay" class="hidden">
@@ -1958,6 +1990,9 @@
         let scene, camera, renderer;
         let currentLocation = null;
         let currentAccuracy = null;
+        let isRegisteredPlyMode = false;
+        let registeredPly;
+        let registeredPlyLoading;
         let pipelineGroup = null;
         let xrSession = null;
         let hitTestSource = null;
@@ -3107,6 +3142,7 @@
 
         async function startAR() {
             try {
+                if (isRegisteredPlyMode) registeredPly.record('ar_requested', { model: selectedModelPath.split('/').pop() });
                 const session = await navigator.xr.requestSession('immersive-ar', {
                     requiredFeatures: ['hit-test', 'local-floor'],
                     optionalFeatures: ['dom-overlay', 'anchors'],
@@ -3141,14 +3177,30 @@
                 
                 // 开始渲染循环
                 renderer.setAnimationLoop(render);
+                if (isRegisteredPlyMode) registeredPly.start(session, renderer.xr.getReferenceSpace());
                 
                 } catch (error) {
                 console.error('AR启动失败:', error);
+                if (isRegisteredPlyMode) {
+                    registeredPly.record('ar_failed', { name: error.name, message: error.message });
+                    if (xrSession) await xrSession.end().catch(console.warn);
+                    overlay.classList.add('hidden');
+                    document.body.classList.remove('registered-ply-active');
+                    openModelSelect();
+                    document.getElementById('registered-picker-status').textContent = 'AR 启动失败：' + error.message;
+                    return;
+                }
                 showOverlay('❌', 'AR启动失败', '请确保设备支持AR并允许相机权限');
             }
         }
 
         function onSessionEnd() {
+            if (isRegisteredPlyMode) {
+                registeredPly.end();
+                hideTransformPanel();
+                modelSwitchBtn.classList.remove('show');
+                document.body.classList.remove('registered-ply-active');
+            }
             plyLoadGeneration++;
             if (currentPlyLoadPromise && typeof currentPlyLoadPromise.abort === 'function') {
                 currentPlyLoadPromise.abort('AR会话已结束');
@@ -3161,7 +3213,7 @@
             arButton.style.display = 'block';
             arButton.disabled = false;
             instructions.style.display = 'none';
-            pipelineGroup.visible = false;
+            if (pipelineGroup) pipelineGroup.visible = false;
             
             // 重置AR会话状态，以便下次启动时重新初始化
             hitTestSourceRequested = false;
@@ -3225,6 +3277,11 @@
                 scene.remove(arAnchor);
                 arAnchor = null;
             }
+            if (isRegisteredPlyMode) {
+                arButton.style.display = 'none';
+                overlay.classList.add('hidden');
+                openModelSelect();
+            }
         }
 
         // ==================== 渲染循环 ====================
@@ -3235,6 +3292,7 @@
                 
                 const viewerPose = referenceSpace ? frame.getViewerPose(referenceSpace) : null;
                 const trackingReliable = !!viewerPose && !viewerPose.emulatedPosition;
+                if (isRegisteredPlyMode) registeredPly.track(viewerPose, trackingReliable);
 
                 // 请求hit test source
                 if (!hitTestSourceRequested && referenceSpace) {
@@ -3424,6 +3482,7 @@
                 
                 // 如果已选择模型，加载模型到锚点位置
                 if (displayMode === 'single' && selectedModelPath) {
+                    if (isRegisteredPlyMode) registeredPly.record('ground_detected');
                     const loadedViewer = await loadPlyModel(selectedModelPath, arAnchor);
                     if (!loadedViewer) {
                         instructions.textContent = '模型加载失败，请重试或选择较小模型';
@@ -3432,8 +3491,12 @@
                     
                     // PLY 是锚点本地坐标模型。将它留在命中平面处，避免元数据接口
                     // 不可用时的默认经纬度把模型移动到相机视野之外。
-                    modelBasePosition = { x: 0, y: 0, z: 0 };
-                    applyModelTransform();
+                    if (isRegisteredPlyMode) {
+                        if (!placeRegisteredPly(loadedViewer)) return;
+                    } else {
+                        modelBasePosition = { x: 0, y: 0, z: 0 };
+                        applyModelTransform();
+                    }
                     
                     instructions.textContent = '点击模型添加测量点';
                     reticle.visible = false;
@@ -3971,6 +4034,7 @@
                 measureLine.visible = true;
 
                 const distance = measurePoints[0].distanceTo(measurePoints[1]);
+                if (isRegisteredPlyMode) registeredPly.record('distance_measured', { meters: distance });
                 // 根据距离自动选择单位：<1米显示厘米，>=1米显示米
                 let displayText, displayUnit;
                 if (distance < 1) {
@@ -4079,6 +4143,7 @@
         function handleMeasureClick(event) {
             // 支持多种模式: PLY编辑模式、AR模式（PLY和GLB）、GLB桌面模式
             if (!isPlyEditorMode && !isARActive && !(isGlbMode && isDesktopMode && glbMeasureMode)) return;
+            if (isRegisteredPlyMode && !arAnchor?.visible) return;
 
             if (event.type === 'touchstart') {
                 event.preventDefault();
@@ -4935,6 +5000,9 @@
         // ==================== PLY模型加载功能 ====================
         async function loadPlyModel(modelPath, parentGroup) {
             console.log('开始加载模型:', modelPath);
+            const registered = isRegisteredPlyMode;
+            const loadStarted = performance.now();
+            if (registered) registeredPly.record('ply_load_started', { model: modelPath.split('/').pop() });
 
             const loadGeneration = ++plyLoadGeneration;
             if (currentPlyLoadPromise && typeof currentPlyLoadPromise.abort === 'function') {
@@ -4962,6 +5030,7 @@
                 if (typeof GaussianSplats3D === 'undefined') {
                     console.warn('高斯泼溅库未加载');
                     showTemporaryMessage('高斯泼溅库加载失败');
+                    if (registered) registeredPly.record('ply_load_failed', { message: '高斯泼溅库加载失败' });
                     return null;
                 }
 
@@ -4982,14 +5051,15 @@
                 });
 
                 console.log('将DropInViewer添加到场景');
+                if (registered) dropInViewer.visible = false;
                 parentGroup.add(dropInViewer);
 
                 console.log('开始加载splat场景:', modelPath);
                 currentPlyLoadPromise = dropInViewer.addSplatScene(modelPath, {
-                    position: [0, -1, 0],
+                    position: registered ? [0, 0, 0] : [0, -1, 0],
                     scale: [1, 1, 1],
                     showLoadingUI: false,
-                    progressiveLoad: true,
+                    progressiveLoad: !registered,
                     splatAlphaRemovalThreshold: 5,
                     onProgress: (percent, percentLabel, loaderStatus) => {
                         if (loadGeneration !== plyLoadGeneration) return;
@@ -5016,7 +5086,7 @@
                 console.log('splat场景首批数据加载完成');
 
                 // 加载完成后调整模型方向（修复倒立问题）
-                dropInViewer.rotation.x = -Math.PI;
+                if (!registered) dropInViewer.rotation.x = -Math.PI;
 
                 splatLoaded = true;
                 selectedModelPath = modelPath;
@@ -5024,7 +5094,9 @@
                 showTemporaryMessage('模型已开始显示，剩余数据继续加载');
                 hideGlbLoading();
 
-                if (isPlyMode && displayMode === 'single') {
+                if (registered) {
+                    registeredPly.record('ply_loaded', { model: modelPath.split('/').pop(), elapsedMs: Math.round(performance.now() - loadStarted) });
+                } else if (isPlyMode && displayMode === 'single') {
                     resetTransform();
                     showTransformPanel();
                 }
@@ -5033,6 +5105,7 @@
                 if (loadGeneration !== plyLoadGeneration) return null;
                 currentPlyLoadPromise = null;
                 console.error('加载模型失败:', error);
+                if (registered) registeredPly.record('ply_load_failed', { name: error.name, message: error.message });
                 showTemporaryMessage('模型加载失败: ' + error.message);
                 hideGlbLoading();
                 if (dropInViewer) {
@@ -5048,6 +5121,9 @@
 
         function openModelSelect() {
             modelSelectOverlay.classList.remove('hidden');
+            document.getElementById('registered-picker').hidden = !isRegisteredPlyMode;
+            document.getElementById('model-list').hidden = isRegisteredPlyMode;
+            if (isRegisteredPlyMode) return;
             // 清除之前的选择
             document.querySelectorAll('.model-item').forEach(item => {
                 item.classList.remove('selected');
@@ -5072,6 +5148,7 @@
         }
 
         async function confirmModelSelection() {
+            if (isRegisteredPlyMode) selectedModelPath = registeredPly.selected();
             console.log('confirmModelSelection 被调用，selectedModelPath:', selectedModelPath);
             if (!selectedModelPath) {
                 showTemporaryMessage('请先选择一个模型');
@@ -5108,14 +5185,29 @@
                 // 在 AR 中切换 PLY 时也保持在当前命中平面，不能复用管线的 GPS
                 // 坐标偏移逻辑，否则后端元数据缺失会把模型放到视野以外。
                 if (arAnchor && dropInViewer) {
-                    modelBasePosition = { x: 0, y: 0, z: 0 };
-                    applyModelTransform();
+                    if (isRegisteredPlyMode) {
+                        if (!placeRegisteredPly(loadedViewer)) return;
+                    } else {
+                        modelBasePosition = { x: 0, y: 0, z: 0 };
+                        applyModelTransform();
+                    }
                 }
                 
                 if (isDesktopMode && controls) {
                     camera.position.set(8, 6, 8);
                     camera.lookAt(0, 1, 0);
                 }
+            }
+        }
+
+        function placeRegisteredPly(viewer) {
+            try {
+                registeredPly.place(viewer, arAnchor, selectedModelPath);
+                return true;
+            } catch (error) {
+                registeredPly.record('model_placement_failed', { name: error.name, message: error.message });
+                instructions.textContent = '配准模型放置失败：' + error.message;
+                return false;
             }
         }
 
@@ -5706,6 +5798,7 @@
         }
 
         function selectPlyMode(mode) {
+            isRegisteredPlyMode = false;
             isPlyMode = true;
             plySubmenuOverlay.classList.add('hidden');
             locationBar.style.display = 'flex';
@@ -5727,6 +5820,38 @@
                 // 桌面测试模式 - 先显示模式选择界面
                 isDesktopMode = true;
                 document.getElementById('display-mode-overlay').classList.remove('hidden');
+            }
+        }
+
+        async function selectRegisteredPlyMode() {
+            const button = document.getElementById('ply-registered-mode');
+            const status = document.getElementById('registered-open-status');
+            button.disabled = true;
+            status.textContent = '';
+            try {
+                if (!registeredPlyLoading) {
+                    const moduleUrl = new URL('./field/registered-mode.mjs?v=3', location.href);
+                    registeredPlyLoading = import(/* @vite-ignore */ moduleUrl.href).then(({ createRegisteredPly }) =>
+                        createRegisteredPly(THREE, {
+                            clearMeasurements: () => { if (measureGroup) clearMeasurements(); },
+                        }));
+                }
+                registeredPly = await registeredPlyLoading;
+                isRegisteredPlyMode = true;
+                isPlyMode = true;
+                isPlyEditorMode = false;
+                isGlbMode = false;
+                isDesktopMode = false;
+                displayMode = 'single';
+                selectedModelPath = null;
+                locationBar.style.display = 'none';
+                plySubmenuOverlay.classList.add('hidden');
+                openModelSelect();
+            } catch (error) {
+                registeredPlyLoading = null;
+                status.textContent = error.message;
+            } finally {
+                button.disabled = false;
             }
         }
 
@@ -5754,6 +5879,17 @@
         }
 
         function startPlyAR() {
+            if (isRegisteredPlyMode) {
+                if (!navigator.xr?.requestSession) {
+                    registeredPly.record('ar_unavailable');
+                    openModelSelect();
+                    document.getElementById('registered-picker-status').textContent = '请在支持 ARCore 的安卓 Chrome 中打开';
+                    return;
+                }
+                document.body.classList.add('registered-ply-active');
+                startAR();
+                return;
+            }
             // 显示加载遮罩
             overlay.classList.remove('hidden');
             overlayIcon.textContent = '📱';
@@ -5831,6 +5967,15 @@
             });
             plyArMode.addEventListener('click', () => selectPlyMode('ar'));
             plyDesktopMode.addEventListener('click', () => selectPlyMode('desktop'));
+            document.getElementById('ply-registered-mode').addEventListener('click', selectRegisteredPlyMode);
+            document.getElementById('registered-back').addEventListener('click', () => {
+                modelSelectOverlay.classList.add('hidden');
+                if (isARActive) return;
+                isRegisteredPlyMode = false;
+                selectedModelPath = null;
+                plySubmenuOverlay.classList.remove('hidden');
+            });
+            document.getElementById('registered-exit').addEventListener('click', () => xrSession?.end());
             
             // GLB子功能事件
             document.getElementById('glb-back-btn').addEventListener('click', () => {
@@ -6129,7 +6274,12 @@
         }
 
         // 启动应用
-        init();
+        init().then(() => {
+            if (new URLSearchParams(location.search).get('ply') === 'registered') {
+                selectModule('ply');
+                selectRegisteredPlyMode();
+            }
+        });
     </script>
 
     </body>

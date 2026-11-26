@@ -4,9 +4,9 @@
 
 ## H11 已配准模型首测
 
-在项目的 GitHub Pages 首页点击「已配准模型 AR」，也可直接打开部署地址下的 `/field/`。用支持 ARCore 的安卓 Chrome 选择 `video_test_rtk.ply` 或 `VID20261119111015_rtk_4000.ply`，点击「进入 AR」。对准地面，出现圆环后点击「放到地面预览」。地面预览使用配准矩阵的方向与比例，放置位置来自手机识别的地面。
+在项目的 GitHub Pages 首页进入「PLY文件加载」，再点击「配准PLY模型加载」。用支持 ARCore 的安卓 Chrome 选择 `video_test_rtk.ply` 或 `VID20261119111015_rtk_4000.ply`，点击「加载模型」。摄像头开启后缓慢扫描地面，确认稳定平面后会自动放置。点击模型上的两个点可测距。地面放置使用配准矩阵的方向与比例，位置来自手机识别的地面。
 
-两份原始 PLY 位于 `field/models/`。`field/models.json` 只保存模型名称、大小、ENU 原点和 `model_to_enu` 等配准字段。Three.js 及高斯渲染器位于 `field/vendor/`，附有许可证。首测页可以随仓库根目录发布，`npm run build` 也会完整复制到 `dist/field/`。页面和配套模型独立于 Workflow、SuperSplat、PLY 服务及工作区 `data` 目录。GitHub Pages 下载者可取得 PLY 和配准数据。
+两份原始 PLY 位于 `field/models/`。`field/models.json` 保存模型名称、大小、ENU 原点和 `model_to_enu` 等配准字段。`npm run build` 会复制所有配套文件到 `dist/field/`。旧 `/field/` 链接会跳到整合后的模型选择界面。页面和模型独立于 Workflow、SuperSplat、PLY 服务及工作区 `data` 目录。GitHub Pages 下载者可取得 PLY 和配准数据。
 
 在电脑上检查发布产物时执行以下命令，打开 [本机首测页](http://127.0.0.1:18443/field/)。实际 AR 使用部署后的 HTTPS 地址在安卓真机验证。
 
@@ -38,7 +38,7 @@ H11-256297 使用设备网络差分。设备网络差分接收改正数，实时
 
 `fixQuality` 使用 NMEA GGA 质量码，`4` 为固定解，`5` 为浮点解。水平精度以米计。校准只接受 3 秒内、精度不超过 0.1 米的固定解，并与 0.5 秒内的 AR 相机姿态配对。若源数据是 GGA 海拔高，网关需加上大地水准面分离值后再填 `ellipsoidHeightM`。
 
-将天线与手机固定并填写相机到天线偏移。扫到地面后站稳采集第 1 点，移动约 5 米再站稳采集第 2 点。网页将 `model_to_enu` 应用一次，再根据两个采样点求 ENU 到 WebXR 的朝向和平移。最后在第三个独立位置采集检查点，页面显示水平和垂直偏差。检查点结果反映 RTK 与 AR 坐标对齐误差，模型与真实目标的叠合精度还要在现场核验。
+将天线与手机固定，在 `rtk-config.js` 的 `cameraToAntennaM` 填写相机到天线偏移。扫到地面后站稳采集第 1 点，移动约 5 米再站稳采集第 2 点。网页将 `model_to_enu` 应用一次，再根据两个采样点求 ENU 到 WebXR 的朝向和平移。最后在第三个独立位置采集检查点，页面显示水平和垂直偏差。检查点结果反映 RTK 与 AR 坐标对齐误差，模型与真实目标的叠合精度还要在现场核验。
 
 ## 功能特性
 

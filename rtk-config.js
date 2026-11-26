@@ -16,6 +16,8 @@ window.RTK_CONFIG = {
     pollIntervalMs: 5000,
     maxAccuracyMeters: 0.1,
     requireFixedSolution: true,
+    // 相机坐标系中从光学中心到 RTK 天线的偏移（右、上、向后，单位米）。
+    cameraToAntennaM: [0, 0, 0],
     headers: {}
 };
 
